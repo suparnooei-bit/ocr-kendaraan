@@ -1,0 +1,142 @@
+<!DOCTYPE html><html><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#2563eb">
+<title>OCR Kendaraan</title><style>
+body{font-family:system-ui,sans-serif;background:#eef4ff;margin:0;padding:0 16px 24px;color:#222}
+.card{background:#fff;border-radius:14px;padding:16px;margin-bottom:16px;box-shadow:0 1px 4px rgba(0,0,0,.06);border-top:4px solid #2563eb}
+h2{margin:0 0 12px;color:#2563eb}h3{color:#2563eb;margin:0 0 8px}
+input,select,button{width:100%;padding:10px;margin:5px 0;border:1px solid #ddd;border-radius:10px;box-sizing:border-box;font-family:inherit}
+button{background:linear-gradient(135deg,#2563eb,#06b6d4);color:#fff;border:0;font-weight:600;cursor:pointer}
+button:disabled{opacity:.5}.btn-file{background:#dbeafe;color:#2563eb}
+.btn-del{background:#ffecec;color:#d93025;width:auto;padding:6px 10px;font-size:12px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.item{border-top:1px solid #eee;padding:10px 0;font-size:14px}
+.small{color:#777;font-size:12px}.hasil{background:#f0f9ff;border-radius:12px;padding:12px;margin:8px 0;font-size:14px}
+.hasil b{color:#2563eb}.preview{display:none;max-width:100%;border-radius:12px;margin:8px 0;border:1px solid #eee}
+.badge{background:#dbeafe;color:#2563eb;padding:2px 8px;border-radius:20px;font-size:12px}
+.total{font-weight:800;color:#2563eb}
+</style></head><body>
+<h2 style="padding:16px 0 0">🚗 OCR Kendaraan</h2>
+<p class="small">Foto 3x, OCR jalan otomatis, cek hasil, baru Simpan. API Gemini sama dengan program utang kemarin.</p>
+
+<div class="card">
+<h3>1. Dashboard Mobil - KM Odometer</h3>
+<div class="row"><button onclick="f_dashboard_cam.click()">📷 Foto Dashboard</button><button class="btn-file" onclick="f_dashboard_file.click()">Choose File</button></div>
+<input type="file" id="f_dashboard_cam" accept="image/*" capture="environment" style="display:none" onchange="prosesFoto(this,'dashboard')">
+<input type="file" id="f_dashboard_file" accept="image/*" style="display:none" onchange="prosesFoto(this,'dashboard')">
+<img id="prev_dashboard" class="preview"><div class="small" id="info_dashboard">Foto odometer yang jelas, jangan miring.</div>
+<div class="hasil" id="hasil_dashboard" style="display:none"></div>
+</div>
+
+<div class="card">
+<h3>2. No Polis / Plat Mobil</h3>
+<div class="row"><button onclick="f_plat_cam.click()">📷 Foto Plat</button><button class="btn-file" onclick="f_plat_file.click()">Choose File</button></div>
+<input type="file" id="f_plat_cam" accept="image/*" capture="environment" style="display:none" onchange="prosesFoto(this,'plat')">
+<input type="file" id="f_plat_file" accept="image/*" style="display:none" onchange="prosesFoto(this,'plat')">
+<img id="prev_plat" class="preview"><div class="small" id="info_plat">Foto plat nomor / STNK, plat harus lurus.</div>
+<div class="hasil" id="hasil_plat" style="display:none"></div>
+</div>
+
+<div class="card">
+<h3>3. Struk Pengisian BBM</h3>
+<div class="row"><button onclick="f_struk_cam.click()">📷 Foto Struk BBM</button><button class="btn-file" onclick="f_struk_file.click()">Choose File</button></div>
+<input type="file" id="f_struk_cam" accept="image/*" capture="environment" style="display:none" onchange="prosesFoto(this,'struk')">
+<input type="file" id="f_struk_file" accept="image/*" style="display:none" onchange="prosesFoto(this,'struk')">
+<img id="prev_struk" class="preview"><div class="small" id="info_struk">Foto struk BBM lurus, dekat.</div>
+<div class="hasil" id="hasil_struk" style="display:none"></div>
+</div>
+
+<div class="card">
+<h3>✅ Cek Hasil & Simpan</h3>
+<div class="small">Hasil OCR bisa diedit manual sebelum disimpan.</div>
+<div class="row"><input type="date" id="in_tanggal"><input id="in_nopol" placeholder="No Polisi"></div>
+<div class="row"><input type="number" id="in_km" placeholder="KM Odometer"><input type="number" step="0.01" id="in_liter" placeholder="Liter BBM"></div>
+<div class="row"><input type="number" id="in_harga" placeholder="Harga per Liter"><input type="number" id="in_total" placeholder="Total Bayar"></div>
+<input id="in_ket" placeholder="Keterangan, cth: Pertalite SPBU ...">
+<button id="btnSimpan" onclick="simpan()">Simpan Semua</button>
+</div>
+
+<div class="card"><h3>Riwayat OCR Kendaraan</h3><div id="list">Memuat...</div></div>
+
+<script>
+const API_URL = 'https://script.google.com/macros/s/AKfycbxkCV3SEAb4ufc3OZBLC0EfsVm9fhSbztVONJogOnAgUkZTQEOCOoOPRYqFADYvH6t6/exec';
+let bukti = { dashboard: null, plat: null, struk: null };
+const rp = n => 'Rp ' + Math.round(Number(n || 0)).toLocaleString('id-ID');
+document.getElementById('in_tanggal').value = new Date().toISOString().slice(0, 10);
+
+async function apiPost(data) {
+  const res = await fetch(API_URL, { method: 'POST', body: JSON.stringify(data) });
+  const json = await res.json();
+  if (!json.ok) throw new Error(json.error || 'API gagal');
+  return json.data;
+}
+async function apiGet() {
+  const res = await fetch(API_URL + '?action=list');
+  const json = await res.json();
+  if (!json.ok) throw new Error(json.error || 'API gagal');
+  return json.data;
+}
+function kompres(file, maksKB, maksSisi, cb) {
+  const img = new Image(), url = URL.createObjectURL(file);
+  img.onload = function() {
+    URL.revokeObjectURL(url);
+    let w = img.width, h = img.height;
+    if (Math.max(w, h) > maksSisi) { let s = maksSisi / Math.max(w, h); w = Math.round(w * s); h = Math.round(h * s); }
+    let out = null;
+    for (let i = 0; i < 14; i++) {
+      const c = document.createElement('canvas'); c.width = w; c.height = h;
+      const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, w, h); x.drawImage(img, 0, 0, w, h);
+      let q = .88, d = c.toDataURL('image/jpeg', q), u = Math.round((d.length - 22) * 3 / 4);
+      while (u > maksKB * 1024 && q > .35) { q -= .08; d = c.toDataURL('image/jpeg', q); u = Math.round((d.length - 22) * 3 / 4); }
+      out = { dataUrl: d, ukuran: u }; if (u <= maksKB * 1024) break;
+      w = Math.round(w * .82); h = Math.round(h * .82);
+    }
+    cb({ base64: out.dataUrl.split(',')[1], mime: 'image/jpeg', dataUrl: out.dataUrl, ukuranKB: Math.max(1, Math.round(out.ukuran / 1024)) });
+  };
+  img.src = url;
+}
+function prosesFoto(input, jenis) {
+  const f = input.files[0]; if (!f) return;
+  const info = document.getElementById('info_' + jenis);
+  const prev = document.getElementById('prev_' + jenis);
+  info.textContent = 'Mengompres foto...';
+  kompres(f, 100, 1600, function(b) { bukti[jenis] = b; prev.src = b.dataUrl; prev.style.display = 'block'; });
+  kompres(f, 700, 2200, async function(fotoOcr) {
+    info.textContent = 'Membaca foto dengan Gemini, tunggu sebentar...';
+    try {
+      const res = await apiPost({ action: 'ocr', jenis: jenis, base64: fotoOcr.base64, mime: fotoOcr.mime });
+      info.textContent = 'OCR selesai. Cek hasil, edit manual kalau meleset.';
+      const box = document.getElementById('hasil_' + jenis); box.style.display = 'block';
+      if (jenis == 'dashboard') { in_km.value = Number(res.km || 0); box.innerHTML = 'KM Odometer: <b>' + Number(res.km || 0).toLocaleString('id-ID') + ' km</b>'; }
+      if (jenis == 'plat') { in_nopol.value = res.noPolisi || ''; box.innerHTML = 'No Polisi: <b>' + (res.noPolisi || '') + '</b>'; }
+      if (jenis == 'struk') {
+        if (res.tanggal) in_tanggal.value = res.tanggal;
+        in_liter.value = res.liter || 0; in_harga.value = res.hargaPerLiter || 0; in_total.value = res.total || 0; in_ket.value = res.keterangan || '';
+        box.innerHTML = 'Tanggal Isi: <b>' + (res.tanggal || '') + '</b><br>Liter: <b>' + (res.liter || 0) + ' liter</b><br>Harga/Liter: <b>' + rp(res.hargaPerLiter) + '</b><br>Total: <b>' + rp(res.total) + '</b><br>' + (res.keterangan || '');
+      }
+    } catch (e) { info.textContent = 'OCR gagal: ' + e.message; alert('OCR gagal: ' + e.message); }
+  });
+}
+async function simpan() {
+  const data = { action: 'simpan', tanggalIsi: in_tanggal.value, noPolisi: in_nopol.value, km: in_km.value, liter: in_liter.value, hargaPerLiter: in_harga.value, total: in_total.value, keterangan: in_ket.value,
+    buktiDashboardBase64: bukti.dashboard ? bukti.dashboard.base64 : '', buktiDashboardMime: bukti.dashboard ? bukti.dashboard.mime : '',
+    buktiPlatBase64: bukti.plat ? bukti.plat.base64 : '', buktiPlatMime: bukti.plat ? bukti.plat.mime : '',
+    buktiStrukBase64: bukti.struk ? bukti.struk.base64 : '', buktiStrukMime: bukti.struk ? bukti.struk.mime : '' };
+  if (!data.noPolisi && !data.km && !data.liter) { alert('Isi dulu minimal 1 foto / 1 data.'); return; }
+  btnSimpan.disabled = true; btnSimpan.textContent = 'Menyimpan...';
+  try { render(await apiPost(data)); alert('Tersimpan.'); }
+  catch (e) { alert('Gagal: ' + e.message); }
+  btnSimpan.disabled = false; btnSimpan.textContent = 'Simpan Semua';
+}
+function render(d) {
+  list.innerHTML = d.map(x => `<div class="item"><b>${x['Tanggal Isi BBM'] || x['Tanggal Simpan']}</b> • <span class="badge">${x['No Polisi'] || '-'}</span><br>
+  KM <b>${Number(x['KM Odometer'] || 0).toLocaleString('id-ID')}</b> • BBM <b>${x['Liter BBM'] || 0} liter</b> • ${rp(x['Harga per Liter'] || 0)}/liter • Total <b class="total">${rp(x['Total Bayar'] || 0)}</b><br>
+  <span class="small">${x['Keterangan'] || ''}</span><br>
+  <span class="small">${x['Bukti Dashboard'] ? '<a href="' + x['Bukti Dashboard'] + '" target="_blank">Dashboard</a> ' : ''}${x['Bukti Plat'] ? '<a href="' + x['Bukti Plat'] + '" target="_blank">Plat</a> ' : ''}${x['Bukti Struk BBM'] ? '<a href="' + x['Bukti Struk BBM'] + '" target="_blank">Struk BBM</a>' : ''}</span>
+  <br><button class="btn-del" onclick="hapus('${x.ID}')">Del</button></div>`).join('') || '<div class="small">Belum ada data</div>';
+}
+async function hapus(id) { if (confirm('Hapus data ini?')) render(await apiPost({ action: 'hapus', id: id })); }
+apiGet().then(render).catch(e => list.innerHTML = 'Gagal load: ' + e.message);
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+</script></body></html>
